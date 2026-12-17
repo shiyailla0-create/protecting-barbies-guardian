@@ -1,0 +1,96 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protecting Barbies - Guardian</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{font-family:Arial;background:#f2f5f7;margin:0;padding:18px}
+main{max-width:650px;margin:auto}
+.card{background:white;padding:18px;border-radius:14px;margin:12px 0}
+input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:8px;font-size:16px}
+button{background:#176b55;color:white;border:0}
+#map{height:55vh;min-height:300px}
+</style>
+</head>
+<body>
+<main>
+<h2>Protecting Barbies</h2>
+<div class="card" id="login">
+<h3>Guardian Login</h3>
+<input id="email" type="email" placeholder="Guardian email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p id="message"></p>
+</div>
+<div class="card" id="view" hidden>
+<h3>Latest shared location</h3>
+<p id="status">Waiting...</p>
+<div id="map"></div>
+<button onclick="refreshLocation()">Refresh location</button>
+<button onclick="logout()">Logout</button>
+</div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const URL="https://cjploocghcfcptnphqjf.supabase.co";
+const KEY="sb_publishable_fgBRrLiwkp_SPN0tQ3NqWQ_xSO3m1Qk";
+let token=null,map=null,marker=null;
+
+async function login(){
+ const msg=document.getElementById("message");
+ msg.textContent="Signing in...";
+ try{
+  const r=await fetch(URL+"/auth/v1/token?grant_type=password",{
+   method:"POST",
+   headers:{"apikey":KEY,"Content-Type":"application/json"},
+   body:JSON.stringify({
+    email:document.getElementById("email").value,
+    password:document.getElementById("password").value
+   })
+  });
+  const d=await r.json();
+  if(!r.ok)throw Error("Login failed. Check credentials.");
+  token=d.access_token;
+  document.getElementById("login").hidden=true;
+  document.getElementById("view").hidden=false;
+  map=L.map("map").setView([10,76],8);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+   maxZoom:19,attribution:"&copy; OpenStreetMap"
+  }).addTo(map);
+  setTimeout(()=>map.invalidateSize(),200);
+  await refreshLocation();
+ }catch(e){msg.textContent=e.message;}
+}
+
+async function refreshLocation(){
+ const s=document.getElementById("status");
+ s.textContent="Loading...";
+ try{
+  const r=await fetch(URL+"/rest/v1/location_updates?select=latitude,longitude,accuracy,provider,recorded_at&order=recorded_at.desc&limit=1",{
+   headers:{"apikey":KEY,"Authorization":"Bearer "+token}
+  });
+  const d=await r.json();
+  if(!r.ok)throw Error("Location access failed");
+  if(!d.length){s.textContent="No location available";return;}
+  const p=d[0],point=[p.latitude,p.longitude];
+  if(!marker)marker=L.marker(point).addTo(map);
+  else marker.setLatLng(point);
+  marker.bindPopup("Shared location").openPopup();
+  map.setView(point,16);
+  s.textContent="Accuracy: "+(p.accuracy??"Unknown")+" m | Provider: "+(p.provider??"Unknown")+" | Recorded: "+(p.recorded_at??"Unknown");
+ }catch(e){s.textContent=e.message;}
+}
+
+function logout(){
+ token=null;
+ document.getElementById("password").value="";
+ document.getElementById("view").hidden=true;
+ document.getElementById("login").hidden=false;
+ document.getElementById("message").textContent="Logged out";
+}
+</script>
+</body>
+</html>
